@@ -389,15 +389,11 @@ app.get("/expedientes/mediaciones", async (req, res) => {
   const rol = String(req.query.rol || "").toLowerCase();
   const usuario_id = req.query.usuario_id != null ? Number(req.query.usuario_id) : null;
 
-  if (rol !== "admin") {
-    return res.status(400).json({ error: "Usuario invalido" });
-  }
 
   try {
     const params = [];
     let filtroUsuario = "";
 
-    // Lógica de filtrado por dueño (Solo si no es admin)
     if (rol !== "admin") {
       params.push(usuario_id);
       filtroUsuario = ` AND e.usuario_id = $1`;
@@ -2117,6 +2113,7 @@ app.put("/expedientes/eliminar/:id_expediente", async (req, res) => {
 
 
 /* revisar */
+/*
 app.put("/expedientes/eliminar/:id_expediente", async (req, res) => {
   const expedienteId = Number(req.params.id_expediente);
 
@@ -2147,7 +2144,7 @@ app.put("/expedientes/eliminar/:id_expediente", async (req, res) => {
       message: err.message,
     });
   }
-});
+});*/
 
 
 
@@ -8722,6 +8719,175 @@ app.delete("/reintegros/:id", async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+
+
+// Asumiendo que `pool` es tu instancia de pg (node-postgres)
+
+// 1. Obtener todos los incidentes de un expediente
+app.get('/:id/incidentes', async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const { rows } = await pgPool.query(
+      `SELECT *
+       FROM expediente_incidentes
+       WHERE expediente_id = $1
+       ORDER BY numero_incidente ASC`,
+      [id]
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('Error al obtener incidentes:', error);
+    res.status(500).json({ message: 'Error interno al obtener los incidentes' });
+  }
+});
+
+// 2. Crear un nuevo incidente (máx. 5 por expediente)
+app.post('/:id/incidentes', async (req, res) => {
+  const { id } = req.params;
+  const {
+    numero_incidente,
+    estado,
+    subestado,
+    fecha,
+    uma_seleccionada,
+    cantidad_uma,
+    monto
+  } = req.body;
+
+  if (!numero_incidente || numero_incidente < 1 || numero_incidente > 5) {
+    return res.status(400).json({ message: 'El número de incidente debe estar entre 1 y 5.' });
+  }
+
+  try {
+    // Validar que no haya superado el límite de 5
+    const countRes = await pgPool.query(
+      'SELECT COUNT(*)::int AS total FROM expediente_incidentes WHERE expediente_id = $1',
+      [id]
+    );
+
+    if (countRes.rows[0].total >= 5) {
+      return res.status(400).json({ message: 'El expediente ya tiene el máximo de 5 incidentes.' });
+    }
+
+    const { rows } = await pgPool.query(
+      `INSERT INTO expediente_incidentes (
+        expediente_id,
+        numero_incidente,
+        estado,
+        subestado,
+        fecha,
+        uma_seleccionada,
+        cantidad_uma,
+        monto
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      RETURNING *`,
+      [
+        id,
+        numero_incidente,
+        estado || null,
+        subestado || null,
+        fecha || null,
+        uma_seleccionada ?? null,
+        cantidad_uma ?? null,
+        monto ?? 0
+      ]
+    );
+
+    res.status(201).json(rows[0]);
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ message: `Ya existe el incidente #${numero_incidente} en este expediente.` });
+    }
+    console.error('Error al crear incidente:', error);
+    res.status(500).json({ message: 'Error interno al crear el incidente' });
+  }
+});
+
+// 3. Actualizar un incidente existente
+app.put('/incidentes/:incidenteId', async (req, res) => {
+  const { incidenteId } = req.params;
+  const {
+    estado,
+    subestado,
+    fecha,
+    uma_seleccionada,
+    cantidad_uma,
+    monto
+  } = req.body;
+
+  try {
+    // Verificar si existe y si ya fue cobrado
+    const checkRes = await pgPool.query(
+      'SELECT cobrado FROM expediente_incidentes WHERE id = $1',
+      [incidenteId]
+    );
+
+    if (checkRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Incidente no encontrado.' });
+    }
+
+    if (checkRes.rows[0].cobrado) {
+      return res.status(403).json({ message: 'No se puede modificar un incidente que ya fue cobrado.' });
+    }
+
+    const { rows } = await pgPool.query(
+      `UPDATE expediente_incidentes
+       SET
+         estado = $1,
+         subestado = $2,
+         fecha = $3,
+         uma_seleccionada = $4,
+         cantidad_uma = $5,
+         monto = $6,
+         updated_at = NOW()
+       WHERE id = $7
+       RETURNING *`,
+      [
+        estado || null,
+        subestado || null,
+        fecha || null,
+        uma_seleccionada ?? null,
+        cantidad_uma ?? null,
+        monto ?? 0,
+        incidenteId
+      ]
+    );
+
+    res.json(rows[0]);
+  } catch (error) {
+    console.error('Error al actualizar incidente:', error);
+    res.status(500).json({ message: 'Error interno al actualizar el incidente' });
+  }
+});
+
+// 4. Eliminar un incidente
+app.delete('/incidentes/:incidenteId', async (req, res) => {
+  const { incidenteId } = req.params;
+
+  try {
+    const checkRes = await pgPool.query(
+      'SELECT cobrado FROM expediente_incidentes WHERE id = $1',
+      [incidenteId]
+    );
+
+    if (checkRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Incidente no encontrado.' });
+    }
+
+    if (checkRes.rows[0].cobrado) {
+      return res.status(403).json({ message: 'No se puede eliminar un incidente que ya fue cobrado.' });
+    }
+
+    await pgPool.query('DELETE FROM expediente_incidentes WHERE id = $1', [incidenteId]);
+    res.json({ message: 'Incidente eliminado correctamente' });
+  } catch (error) {
+    console.error('Error al eliminar incidente:', error);
+    res.status(500).json({ message: 'Error interno al eliminar el incidente' });
   }
 });
 

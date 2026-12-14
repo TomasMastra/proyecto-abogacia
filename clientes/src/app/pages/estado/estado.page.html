@@ -456,6 +456,74 @@
 
         </ng-container>
 
+        <!-- ── CARD: Incidentes (máx. 5, guardado independiente) ── -->
+<div class="section-card">
+  <div class="section-card-header" style="justify-content: space-between; width: 100%;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div class="section-card-icon">📂</div>
+      <div>
+        <div class="section-card-title">Incidencias ({{ incidentes.length }}/5)</div>
+        <div class="section-card-subtitle">Honorarios de incidencias — Se guardan automáticamente al confirmar</div>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="btn-extra"
+      *ngIf="incidentes.length < 5"
+      (click)="abrirModalIncidente()">
+      <mat-icon>add</mat-icon>
+      Agregar incidencia
+    </button>
+  </div>
+
+  <!-- Lista de incidentes cargados -->
+  <div *ngIf="incidentes.length > 0; else sinIncidentes" style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px;">
+    <div
+      *ngFor="let inc of incidentes"
+      style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc;">
+
+      <div style="display: flex; flex-direction: column; gap: 3px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <strong>Incidencia #{{ inc.numero }}</strong>
+          <span style="text-transform: capitalize; font-size: 13px; color: #334155;">
+            — {{ inc.estado }} ({{ inc.subestado }})
+          </span>
+          <span
+            *ngIf="inc.cobrado"
+            style="background: #dcfce7; color: #166534; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;">
+            Cobrado
+          </span>
+        </div>
+
+        <div style="font-size: 13px; color: #64748b;">
+          Fecha: {{ inc.fecha ? (inc.fecha | date:'dd/MM/yyyy') : 'Sin fecha' }}
+          &nbsp;|&nbsp;
+          UMA: {{ inc.cantidadUMA || 0 }} × ${{ inc.umaSeleccionada || 0 }}
+          &nbsp;|&nbsp;
+          <strong>Monto: {{ inc.montoCalculado | currency:'$':'symbol':'1.0-0' }}</strong>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 8px;" *ngIf="!inc.cobrado">
+        <button type="button" class="btn-extra" (click)="abrirModalIncidente(inc)">
+          <mat-icon>edit</mat-icon>
+          Editar
+        </button>
+        <button type="button" class="btn-extra" style="color: #dc2626;" (click)="eliminarIncidente(inc)">
+          <mat-icon>delete</mat-icon>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <ng-template #sinIncidentes>
+    <p style="color: #64748b; font-size: 13px; margin: 8px 0 0;">
+      No hay incidencias cargados en este expediente.
+    </p>
+  </ng-template>
+</div>
+
         <div class="save-row">
           <button class="btn-guardar" (click)="actualizarEstado()">
             <mat-icon>save</mat-icon>

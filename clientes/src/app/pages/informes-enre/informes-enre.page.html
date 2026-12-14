@@ -104,7 +104,13 @@
                 <td class="td-num">{{ item.numero }}/{{ item.anio }}</td>
                 <td>{{ mostrarFecha(item.fecha_inicio) || '—' }}</td>
                 <td>
-                  {{ (item.estado | lowercase) === 'sentencia' ? 'Con sentencia' : 'Sin sentencia' }}
+                {{
+                  (item.estado | lowercase) === 'sentencia'
+                    ? 'Con sentencia'
+                    : (item.estado | lowercase) === 'cobrado'
+                      ? 'Con sentencia'
+                      : 'Sin sentencia'
+                }}                
                 </td>
 
 

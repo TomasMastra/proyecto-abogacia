@@ -543,7 +543,7 @@ deshacerCambios(item: any) {
       tiene_cortes: null,
       dias_cortes: null,
       observaciones_reclamo: item.observaciones_reclamo ?? null,
-      estado_reclamo: 'informe_pedido'
+      estado_reclamo: null
     };
 
     this.informesEnreService.actualizarInformeManual(item.id, payload as any).subscribe({
@@ -569,7 +569,7 @@ deshacerCambios(item: any) {
     fecha_respuesta_informe: null,
     tiene_cortes: null,
     dias_cortes: null,
-    estado_reclamo: 'informe_pedido'
+    estado_reclamo: null
   };
 
   this.expedientesService.actualizarExpediente(idExpediente, expedienteActualizado).subscribe({

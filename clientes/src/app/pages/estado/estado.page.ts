@@ -31,6 +31,9 @@ import { JuzgadoModel } from 'src/app/models/juzgado/juzgado.component';
 import { EstudioService, EstudioModel } from 'src/app/services/estudio.service';
 import { UsuarioService } from 'src/app/services/usuario.service';
 
+import { IncidentesService } from 'src/app/services/incidentes.service';
+import { IncidenteHonorario } from 'src/app/models/incidente/incidente.component';
+
 import Swal from 'sweetalert2'
 
 import { takeUntil } from 'rxjs/operators';
@@ -93,7 +96,7 @@ export class EstadoPage implements OnInit {
   juzgados: JuzgadoModel[] = [];
   estudios: EstudioModel[] = [];
   listaUsuarios: any[] = [];
-
+  incidentes: IncidenteHonorario[] = [];
 /*
 estados: any[] = [
   'Sorteado',
@@ -245,7 +248,8 @@ subestadosPorTipo: { [tipo: string]: string[] } = {
       private juzgadosService: JuzgadosService,
       private umaService: UmaService,
       private estudioService: EstudioService,
-      private usuarioService: UsuarioService
+      private usuarioService: UsuarioService,
+      private incidenteService: IncidentesService,
     ) {
   
       //this.resetearCamposEstadoYHonorarios();
@@ -577,6 +581,7 @@ buscar() {
       this.llenarFormularioConExpediente(this.expediente);
       this.calcularMontoUMA();
       this.asignarDatos();
+      this.cargarIncidentes(this.expediente.id);
       
 
       Swal.fire({
@@ -2240,6 +2245,247 @@ getNombreAbogado(id: number): string {
 
   return abogado?.nombre || `ID ${id}`;
 }  
+cargarIncidentes(expedienteId: number | string) {
+  this.incidenteService.getIncidentesPorExpediente(expedienteId).subscribe({
+    next: (data: any[]) => {
+      this.incidentes = (data ?? [])
+        .map(item => ({
+          id: item.id,
+          numero: item.numero_incidente,
+          estado: item.estado,
+          subestado: item.subestado,
+          fecha: item.fecha,
+          umaSeleccionada: item.uma_seleccionada,
+          cantidadUMA: item.cantidad_uma,
+          monto: Number(item.monto ?? 0),
+          montoCalculado: Number(item.monto ?? 0),
+          cobrado: item.cobrado,
+          fechaCobro: item.fecha_cobro
+        }))
+        .sort((a, b) => a.numero - b.numero);
+    },
+    error: (err) => {
+      console.error('Error cargando incidentes:', err);
+    }
+  });
+}
+
+private obtenerSiguienteNumeroIncidente(): number | null {
+  const usados = this.incidentes.map(i => Number(i.numero));
+  for (let n = 1; n <= 5; n++) {
+    if (!usados.includes(n)) return n;
+  }
+  return null;
+}
+
+async abrirModalIncidente(incidenteEditar?: IncidenteHonorario) {
+  const esEdicion = !!incidenteEditar;
+
+  if (esEdicion && incidenteEditar.cobrado === true) {
+    await Swal.fire({
+      icon: 'info',
+      title: 'Honorario ya cobrado',
+      text: 'No es posible modificar los datos del incidente porque ya fue cobrado.',
+      confirmButtonText: 'Aceptar'
+    });
+    return;
+  }
+
+  const numeroIncidente = esEdicion
+    ? incidenteEditar.numero
+    : this.obtenerSiguienteNumeroIncidente();
+
+  if (!numeroIncidente) {
+    await Swal.fire({
+      icon: 'warning',
+      title: 'Límite alcanzado',
+      text: 'Ya se cargaron los 5 incidentes permitidos para este expediente.',
+      confirmButtonText: 'Entendido'
+    });
+    return;
+  }
+
+  let umaSeleccionada: any = esEdicion ? (incidenteEditar.umaSeleccionada ?? '') : '';
+  const cantidadUMA = esEdicion ? (incidenteEditar.cantidadUMA ?? '') : '';
+  let montoCalculado = esEdicion ? Number(incidenteEditar.montoCalculado ?? 0) : 0;
+
+  if (
+    (umaSeleccionada === '' || umaSeleccionada === null || umaSeleccionada === undefined) &&
+    Array.isArray(this.uma) &&
+    this.uma.length > 0
+  ) {
+    umaSeleccionada = [...this.uma]
+      .map(u => Number(u.valor))
+      .filter(v => !isNaN(v))
+      .sort((a, b) => b - a)[0];
+  }
+
+  const estado = esEdicion ? (incidenteEditar.estado || '') : '';
+  const subestado = esEdicion ? (incidenteEditar.subestado || '') : '';
+  const fecha = esEdicion ? (incidenteEditar.fecha?.split('T')[0] || '') : '';
+
+  const umaSeleccionadaNum = umaSeleccionada !== '' ? Number(umaSeleccionada) : null;
+
+  const optionsUMA = this.uma.map(uma => {
+    const valor = Number(uma.valor);
+    return `<option value="${valor}" ${umaSeleccionadaNum !== null && valor === umaSeleccionadaNum ? 'selected' : ''}>${valor}</option>`;
+  }).join('');
+
+  const optionsEstado = ['apelado', 'pendiente', 'firme']
+    .map(est => `<option value="${est}" ${est === estado ? 'selected' : ''}>${est}</option>`)
+    .join('');
+
+  const subestadosIniciales = this.getSubestadosPorEstado('incidente', estado);
+  const optionsSubestado = subestadosIniciales
+    .map(sub => `<option value="${sub}" ${sub === subestado ? 'selected' : ''}>${sub}</option>`)
+    .join('');
+
+  const result = await Swal.fire({
+    title: `Honorario - Incidente #${numeroIncidente}`,
+    html: `
+      <div style="display:flex; flex-direction:column; align-items:center; gap: 8px;">
+
+        <label for="inc-estado">Estado</label>
+        <select id="inc-estado" class="swal2-select" style="width:300px">
+          <option value="">Seleccionar estado</option>
+          ${optionsEstado}
+        </select>
+
+        <label for="inc-subestado">Subestado</label>
+        <select id="inc-subestado" class="swal2-select" style="width:300px">
+          ${optionsSubestado}
+        </select>
+
+        <label for="inc-fecha">Fecha</label>
+        <input id="inc-fecha" type="date" class="swal2-input" style="width:300px" value="${fecha}">
+
+        <label for="inc-uma">UMA</label>
+        <select id="inc-uma" class="swal2-select" style="width:300px">
+          <option value="">Seleccionar UMA</option>
+          ${optionsUMA}
+        </select>
+
+        <label for="inc-cantidadUMA">Cantidad de UMA</label>
+        <input id="inc-cantidadUMA" class="swal2-input" placeholder="Cantidad de UMA" value="${cantidadUMA}" type="number" style="width:300px">
+
+        <label for="inc-montoCalculado">Monto Calculado</label>
+        <input id="inc-montoCalculado" class="swal2-input" placeholder="Monto (calculado)" disabled style="width:300px" value="${montoCalculado || ''}">
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'Guardar',
+    cancelButtonText: 'Cancelar',
+    didOpen: () => {
+      const estadoSelect = document.getElementById('inc-estado') as HTMLSelectElement;
+      const subestadoSelect = document.getElementById('inc-subestado') as HTMLSelectElement;
+      const umaSelect = document.getElementById('inc-uma') as HTMLSelectElement;
+      const cantidadInput = document.getElementById('inc-cantidadUMA') as HTMLInputElement;
+      const montoInput = document.getElementById('inc-montoCalculado') as HTMLInputElement;
+
+      estadoSelect.addEventListener('change', () => {
+        const nuevosSubestados = this.getSubestadosPorEstado('incidente', estadoSelect.value);
+        subestadoSelect.innerHTML = nuevosSubestados.map(sub => `<option value="${sub}">${sub}</option>`).join('');
+      });
+
+      const calcularMonto = () => {
+        const valorUMA = parseFloat(umaSelect.value);
+        const cantidad = parseFloat(cantidadInput.value);
+        if (!isNaN(valorUMA) && !isNaN(cantidad)) {
+          montoCalculado = valorUMA * cantidad;
+          montoInput.value = montoCalculado.toFixed(2);
+        } else {
+          montoCalculado = 0;
+          montoInput.value = '';
+        }
+      };
+
+      umaSelect.addEventListener('change', calcularMonto);
+      cantidadInput.addEventListener('input', calcularMonto);
+      calcularMonto();
+    },
+    preConfirm: () => {
+      const estadoVal = (document.getElementById('inc-estado') as HTMLSelectElement).value;
+      const subestadoVal = (document.getElementById('inc-subestado') as HTMLSelectElement).value;
+      const fechaVal = (document.getElementById('inc-fecha') as HTMLInputElement).value;
+      const umaVal = (document.getElementById('inc-uma') as HTMLSelectElement).value;
+      const cantVal = (document.getElementById('inc-cantidadUMA') as HTMLInputElement).value;
+
+      if (!estadoVal || !subestadoVal) {
+        Swal.showValidationMessage('Completá estado y subestado.');
+        return false;
+      }
+
+      return {
+        numero_incidente: numeroIncidente,
+        estado: estadoVal,
+        subestado: subestadoVal,
+        fecha: fechaVal || null,
+        uma_seleccionada: umaVal ? Number(umaVal) : null,
+        cantidad_uma: cantVal !== '' ? Number(cantVal) : null,
+        monto: montoCalculado
+      };
+    }
+  });
+
+  if (!result.isConfirmed || !result.value) return;
+
+  const request$ = esEdicion
+    ? this.incidenteService.actualizarIncidente(incidenteEditar.id!, result.value)
+    : this.incidenteService.crearIncidente(this.expediente.id, result.value);
+
+  request$.subscribe({
+    next: () => {
+      this.cargarIncidentes(this.expediente.id);
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: esEdicion ? 'Incidente actualizado' : 'Incidente guardado',
+        showConfirmButton: false,
+        timer: 1800
+      });
+    },
+    error: (err) => {
+      console.error('Error guardando incidente:', err);
+      Swal.fire({
+        icon: 'error',
+        title: 'Error al guardar incidente',
+        text: err?.error?.message || 'No se pudo guardar en el servidor'
+      });
+    }
+  });
+}
+
+async eliminarIncidente(incidente: IncidenteHonorario) {
+  const confirm = await Swal.fire({
+    icon: 'warning',
+    title: `¿Eliminar Incidente #${incidente.numero}?`,
+    text: 'Esta acción no se puede deshacer.',
+    showCancelButton: true,
+    confirmButtonColor: '#dc2626',
+    confirmButtonText: 'Sí, eliminar',
+    cancelButtonText: 'Cancelar'
+  });
+
+  if (!confirm.isConfirmed) return;
+
+  this.incidenteService.eliminarIncidente(incidente.id!).subscribe({
+    next: () => {
+      this.cargarIncidentes(this.expediente.id);
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: 'Incidente eliminado',
+        showConfirmButton: false,
+        timer: 1500
+      });
+    },
+    error: (err) => {
+      Swal.fire('Error', err?.error?.message || 'No se pudo eliminar el incidente', 'error');
+    }
+  });
+}
 
 }
 
