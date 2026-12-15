@@ -75,6 +75,7 @@ export class CobranzasPage implements OnInit {
       alzada: number;
       ejecucion: number;
       diferencia: number;
+      incidentes: number;
       total: number;
     }
   } = {};
@@ -131,6 +132,7 @@ cargarCobrosPorMes(): void {
             alzada: Number(item.totalAlzada || 0),
             ejecucion: Number(item.totalEjecucion || 0),
             diferencia: Number(item.totalDiferencia || 0),
+            incidentes: Number(item.totalIncidentes || 0),
             total: total
           };
 
@@ -177,6 +179,7 @@ obtenerCobrosPorMes(anio: number, mes: number, claveMes: string) {
         alzada:     Number(totales.totalAlzada     || 0),
         ejecucion:  Number(totales.totalEjecucion  || 0),
         diferencia: Number(totales.totalDiferencia || 0),
+        incidentes: Number(totales.totalDiferencia || 0),
         total:      Number(totales.totalGeneral    || 0),
       };
       this.pendientesCobros--;

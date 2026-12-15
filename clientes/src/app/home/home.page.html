@@ -40,7 +40,7 @@
     <div class="summary-card">
       <div class="card-icon card-icon--orange"><mat-icon>attach_money</mat-icon></div>
       <div class="card-body">
-        <span class="card-label">Honorarios pendientes</span>
+        <span class="card-label">Honorarios pendientes (sin incidencias)</span>
         <span class="card-value card-value--currency" *ngIf="!cargando; else skeleton">
           {{ honorariosPendientes | currency:'$':'symbol':'1.0-0' }}
         </span>

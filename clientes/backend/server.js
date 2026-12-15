@@ -3011,57 +3011,91 @@ app.get("/expedientes/estado", async (req, res) => {
 
     if (estado.toLowerCase() === "sentencia") {
       query = `
-        SELECT *
-        FROM public.expedientes
-        WHERE LOWER(TRIM(estado)) = LOWER(TRIM($1))
-           OR LOWER(TRIM(estado)) = 'cerrado con acuerdo'
+        SELECT 
+          e.*,
+          COALESCE(
+            (
+              SELECT json_agg(
+                json_build_object(
+                  'id', i.id,
+                  'expediente_id', i.expediente_id,
+                  'numero_incidente', i.numero_incidente,
+                  'estado', i.estado,
+                  'subestado', i.subestado,
+                  'fecha', i.fecha,
+                  'uma_seleccionada', i.uma_seleccionada,
+                  'cantidad_uma', i.cantidad_uma,
+                  'monto', i.monto,
+                  'cobrado', i.cobrado,
+                  'fecha_cobro', i.fecha_cobro
+                )
+                ORDER BY i.numero_incidente ASC
+              )
+              FROM public.expediente_incidentes i
+              WHERE i.expediente_id = e.id
+            ),
+            '[]'::json
+          ) AS incidentes
+        FROM public.expedientes e
+        WHERE LOWER(TRIM(e.estado)) = LOWER(TRIM($1))
+           OR LOWER(TRIM(e.estado)) = 'cerrado con acuerdo'
         ORDER BY
           CASE
             WHEN (
               (
                 (
-                  LOWER(COALESCE("subEstadoCapitalSeleccionado", '')) = 'giro'
-                  OR LOWER(COALESCE("estadoLiquidacionCapitalSeleccionado", '')) = 'giro'
+                  LOWER(COALESCE(e."subEstadoCapitalSeleccionado", '')) = 'giro'
+                  OR LOWER(COALESCE(e."estadoLiquidacionCapitalSeleccionado", '')) = 'giro'
                 )
-                AND COALESCE("capitalCobrado", false) = false
+                AND COALESCE(e."capitalCobrado", false) = false
               )
 
               OR
 
               (
                 (
-                  LOWER(COALESCE("subEstadoHonorariosSeleccionado", '')) = 'giro'
-                  OR LOWER(COALESCE("estadoLiquidacionHonorariosSeleccionado", '')) = 'giro'
+                  LOWER(COALESCE(e."subEstadoHonorariosSeleccionado", '')) = 'giro'
+                  OR LOWER(COALESCE(e."estadoLiquidacionHonorariosSeleccionado", '')) = 'giro'
                 )
-                AND COALESCE("honorarioCobrado", false) = false
+                AND COALESCE(e."honorarioCobrado", false) = false
               )
 
               OR
 
               (
-                LOWER(COALESCE("subEstadoHonorariosAlzadaSeleccionado", '')) = 'giro'
-                AND COALESCE("honorarioAlzadaCobrado", false) = false
+                LOWER(COALESCE(e."subEstadoHonorariosAlzadaSeleccionado", '')) = 'giro'
+                AND COALESCE(e."honorarioAlzadaCobrado", false) = false
               )
 
               OR
 
               (
-                LOWER(COALESCE("subEstadoHonorariosEjecucionSeleccionado", '')) = 'giro'
-                AND COALESCE("honorarioEjecucionCobrado", false) = false
+                LOWER(COALESCE(e."subEstadoHonorariosEjecucionSeleccionado", '')) = 'giro'
+                AND COALESCE(e."honorarioEjecucionCobrado", false) = false
               )
 
               OR
 
               (
-                LOWER(COALESCE("subEstadoHonorariosDiferenciaSeleccionado", '')) = 'giro'
-                AND COALESCE("honorarioDiferenciaCobrado", false) = false
+                LOWER(COALESCE(e."subEstadoHonorariosDiferenciaSeleccionado", '')) = 'giro'
+                AND COALESCE(e."honorarioDiferenciaCobrado", false) = false
+              )
+
+              OR
+
+              EXISTS (
+                SELECT 1
+                FROM public.expediente_incidentes i2
+                WHERE i2.expediente_id = e.id
+                  AND LOWER(COALESCE(i2.subestado, '')) = 'giro'
+                  AND COALESCE(i2.cobrado, false) = false
               )
             )
             THEN 0
             ELSE 1
           END,
-          anio DESC,
-          numero DESC
+          e.anio DESC,
+          e.numero DESC
       `;
     }
 
@@ -3407,19 +3441,49 @@ app.get("/clientes/expedientesPorCliente", async (req, res) => {
 app.get("/expedientes/cobrados", async (req, res) => {
   try {
     const { rows } = await pgPool.query(`
-      SELECT *
-      FROM public.expedientes
-      WHERE estado <> 'eliminado'
-        AND (
-          estado = 'Archivo'
-          OR "capitalCobrado" IS TRUE
-          OR "esPagoParcial" IS TRUE
-          OR "honorarioCobrado" IS TRUE
-          OR "honorarioAlzadaCobrado" IS TRUE
-          OR "honorarioEjecucionCobrado" IS TRUE
-          OR "honorarioDiferenciaCobrado" IS TRUE
-        )
-    `);
+          SELECT 
+            e.*,
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'id', i.id,
+                    'expediente_id', i.expediente_id,
+                    'numero_incidente', i.numero_incidente,
+                    'estado', i.estado,
+                    'subestado', i.subestado,
+                    'fecha', i.fecha,
+                    'uma_seleccionada', i.uma_seleccionada,
+                    'cantidad_uma', i.cantidad_uma,
+                    'monto', i.monto,
+                    'cobrado', i.cobrado,
+                    'fecha_cobro', i.fecha_cobro
+                  )
+                  ORDER BY i.numero_incidente ASC
+                )
+                FROM public.expediente_incidentes i
+                WHERE i.expediente_id = e.id
+              ),
+              '[]'::json
+            ) AS incidentes
+          FROM public.expedientes e
+          WHERE e.estado <> 'eliminado'
+            AND (
+              e.estado = 'Archivo'
+              OR e."capitalCobrado" IS TRUE
+              OR e."esPagoParcial" IS TRUE
+              OR e."honorarioCobrado" IS TRUE
+              OR e."honorarioAlzadaCobrado" IS TRUE
+              OR e."honorarioEjecucionCobrado" IS TRUE
+              OR e."honorarioDiferenciaCobrado" IS TRUE
+              OR EXISTS (
+                SELECT 1
+                FROM public.expediente_incidentes i2
+                WHERE i2.expediente_id = e.id
+                  AND i2.cobrado IS TRUE
+              )
+            )
+        `);
 
     return res.json(rows);
   } catch (err) {
@@ -4402,7 +4466,28 @@ app.get("/expedientes/cobranzas-mensuales", async (req, res) => {
         WHERE e.estado <> 'eliminado'
           AND (p.uid = p.admin_id OR e.usuario_id = p.uid OR e.procurador_id = p.uid)
           AND e."fechaCobroDiferencia" IS NOT NULL
+
+          UNION ALL
+
+        /* INCIDENTES */
+        SELECT 
+          EXTRACT(YEAR FROM i.fecha_cobro::date)::int AS anio,
+          EXTRACT(MONTH FROM i.fecha_cobro::date)::int AS mes,
+          e.usuario_id, e.procurador_id, 'incidente'::text AS concepto,
+          COALESCE(i.monto, 0)::numeric AS monto_bruto,
+          COALESCE(u1."porcentajeHonorarios", 0)::numeric AS porc_usuario,
+          COALESCE(u2."porcentajeHonorarios", 0)::numeric AS porc_procurador
+        FROM public.expedientes e
+        JOIN public.expediente_incidentes i ON i.expediente_id = e.id
+        LEFT JOIN public.usuario u1 ON u1.id = e.usuario_id
+        LEFT JOIN public.usuario u2 ON u2.id = e.procurador_id
+        JOIN params p ON true
+        WHERE e.estado <> 'eliminado'
+          AND (p.uid = p.admin_id OR e.usuario_id = p.uid OR e.procurador_id = p.uid)
+          AND COALESCE(i.cobrado, false) = true
+          AND i.fecha_cobro IS NOT NULL
       )
+      
       SELECT * FROM movimientos;
       `,
       [usuarioId, ADMIN_ID]
@@ -4417,7 +4502,9 @@ app.get("/expedientes/cobranzas-mensuales", async (req, res) => {
     movimientosEnriquecidos.forEach((mov) => {
       const key = `${mov.anio}-${mov.mes}`;
       if (!agrupadoMap.has(key)) {
-        agrupadoMap.set(key, { anio: mov.anio, mes: mov.mes, totalCapital: 0, totalHonorarios: 0, totalAlzada: 0, totalEjecucion: 0, totalDiferencia: 0, totalGeneral: 0 });
+        agrupadoMap.set(key, { anio: mov.anio, mes: mov.mes, totalCapital: 0, 
+          totalHonorarios: 0, totalAlzada: 0, totalEjecucion: 0, 
+          totalDiferencia: 0, totalIncidentes: 0, totalGeneral: 0 });
       }
       const item = agrupadoMap.get(key);
       const monto = toNum(mov.monto);
@@ -4426,6 +4513,7 @@ app.get("/expedientes/cobranzas-mensuales", async (req, res) => {
       if (mov.concepto === "alzada") item.totalAlzada += monto;
       if (mov.concepto === "ejecucion") item.totalEjecucion += monto;
       if (mov.concepto === "diferencia") item.totalDiferencia += monto;
+      if (mov.concepto === "incidente") item.totalIncidentes += monto;
     });
 
     const resultado = Array.from(agrupadoMap.values())
@@ -4435,8 +4523,9 @@ app.get("/expedientes/cobranzas-mensuales", async (req, res) => {
         const totalAlzada = round2(item.totalAlzada);
         const totalEjecucion = round2(item.totalEjecucion);
         const totalDiferencia = round2(item.totalDiferencia);
-        const totalGeneral = round2(totalCapital + totalHonorarios + totalAlzada + totalEjecucion + totalDiferencia);
-        return { anio: item.anio, mes: item.mes, totalCapital, totalHonorarios, totalAlzada, totalEjecucion, totalDiferencia, totalGeneral };
+        const totalIncidentes = round2(item.totalIncidentes);
+        const totalGeneral = round2(totalCapital + totalHonorarios + totalAlzada + totalEjecucion + totalDiferencia + totalIncidentes);
+        return { anio: item.anio, mes: item.mes, totalCapital, totalHonorarios, totalAlzada, totalEjecucion, totalDiferencia, totalIncidentes, totalGeneral };
       })
       .filter((item) => item.totalGeneral > 0)
       .sort((a, b) => (b.anio !== a.anio ? b.anio - a.anio : b.mes - a.mes));
@@ -4655,7 +4744,37 @@ app.get("/expedientes/cobranzas-detalle-por-mes", async (req, res) => {
           )
           AND e."fechaCobroDiferencia"::date >= p.inicio
           AND e."fechaCobroDiferencia"::date < p.fin
+
+          UNION ALL
+ /* INCIDENTES */
+        SELECT
+          e.id AS expediente_id,
+          e.numero,
+          e.anio AS anio_expediente,
+          e.caratula,
+          e.usuario_id,
+          e.procurador_id,
+          'incidente'::text AS concepto,
+          COALESCE(i.monto, 0)::numeric AS monto_bruto,
+          COALESCE(u1."porcentajeHonorarios", 0)::numeric AS porc_usuario,
+          COALESCE(u2."porcentajeHonorarios", 0)::numeric AS porc_procurador
+        FROM public.expedientes e
+        JOIN public.expediente_incidentes i ON i.expediente_id = e.id
+        LEFT JOIN public.usuario u1 ON u1.id = e.usuario_id
+        LEFT JOIN public.usuario u2 ON u2.id = e.procurador_id
+        JOIN params p ON true
+        WHERE e.estado <> 'eliminado'
+          AND (
+            p.uid = p.admin_id
+            OR e.usuario_id = p.uid
+            OR e.procurador_id = p.uid
+          )
+          AND COALESCE(i.cobrado, false) = true
+          AND i.fecha_cobro::date >= p.inicio
+          AND i.fecha_cobro::date < p.fin
       )
+
+     
       SELECT *
       FROM movimientos;
       `,
@@ -4682,6 +4801,7 @@ app.get("/expedientes/cobranzas-detalle-por-mes", async (req, res) => {
           Alzada: null,
           Ejecucion: null,
           Diferencia: null,
+          Incidentes: null,
           TotalExpediente: null
         });
       }
@@ -4708,6 +4828,10 @@ app.get("/expedientes/cobranzas-detalle-por-mes", async (req, res) => {
         item.Diferencia = round2(toNum(item.Diferencia) + toNum(mov.monto));
       }
 
+      if (mov.concepto === "incidente") {
+        item.Incidentes = round2(toNum(item.Incidentes) + toNum(mov.monto));
+      }
+
       item.TotalExpediente = round2(toNum(item.TotalExpediente) + toNum(mov.monto));
     }
 
@@ -4719,6 +4843,7 @@ app.get("/expedientes/cobranzas-detalle-por-mes", async (req, res) => {
         Alzada: item.Alzada == null ? null : round2(item.Alzada),
         Ejecucion: item.Ejecucion == null ? null : round2(item.Ejecucion),
         Diferencia: item.Diferencia == null ? null : round2(item.Diferencia),
+        Incidentes: item.Incidentes == null ? null : round2(item.Incidentes),
         TotalExpediente: item.TotalExpediente == null ? null : round2(item.TotalExpediente)
       }))
       .sort((a, b) => Number(a.numero) - Number(b.numero));
@@ -4733,6 +4858,7 @@ app.get("/expedientes/cobranzas-detalle-por-mes", async (req, res) => {
       Alzada: round2(detalle.reduce((acc, x) => acc + toNum(x.Alzada), 0)),
       Ejecucion: round2(detalle.reduce((acc, x) => acc + toNum(x.Ejecucion), 0)),
       Diferencia: round2(detalle.reduce((acc, x) => acc + toNum(x.Diferencia), 0)),
+      Incidentes: round2(detalle.reduce((acc, x) => acc + toNum(x.Incidentes), 0)),
       TotalExpediente: round2(detalle.reduce((acc, x) => acc + toNum(x.TotalExpediente), 0))
     };
 
@@ -5214,7 +5340,43 @@ app.get("/expedientes/honorarios-pendientes", async (req, res) => {
                 2
               )
             ELSE 0
-          END AS "pendienteDiferencia"
+          END AS "pendienteDiferencia",
+
+          /* =========================
+             INCIDENTES pendientes
+             ========================= */
+          COALESCE(
+            (
+              SELECT ROUND(
+                SUM(
+                  (
+                    CASE
+                      WHEN COALESCE(i.monto, 0) > 0
+                        THEN COALESCE(i.monto, 0)::numeric
+                      ELSE (COALESCE(i.cantidad_uma, 0)::numeric * COALESCE(i.uma_seleccionada, (SELECT valoruma FROM uma_val))::numeric)
+                    END
+                  )
+                  * (
+                      CASE
+                        WHEN e.usuario_id = $1::int AND e.procurador_id = $1::int THEN 1.0
+                        WHEN e.usuario_id = e.procurador_id THEN
+                          (100 - COALESCE(u_usuario.p_hon, 0)) / 100.0
+                        WHEN e.usuario_id = $1::int THEN
+                          (100 - COALESCE(u_procurador.p_hon, 0)) / 100.0
+                        WHEN e.procurador_id = $1::int THEN
+                          (100 - COALESCE(u_usuario.p_hon, 0)) / 100.0
+                        ELSE 0.0
+                      END
+                    )
+                ),
+                2
+              )
+              FROM public.expediente_incidentes i
+              WHERE i.expediente_id = e.id
+                AND COALESCE(i.cobrado, false) = false
+            ),
+            0
+          ) AS "pendienteIncidentes"
 
         FROM public.expedientes e
         LEFT JOIN U u_usuario ON u_usuario.id = e.usuario_id
@@ -5230,6 +5392,7 @@ app.get("/expedientes/honorarios-pendientes", async (req, res) => {
               + "pendienteAlzada"
               + "pendienteEjecucion"
               + "pendienteDiferencia"
+              + "pendienteIncidentes"
             ),
             2
           ),
@@ -5242,6 +5405,7 @@ app.get("/expedientes/honorarios-pendientes", async (req, res) => {
         + "pendienteAlzada"
         + "pendienteEjecucion"
         + "pendienteDiferencia"
+        + "pendienteIncidentes"
       ) > 0;
       `,
       [ADMIN_ID]
@@ -8809,59 +8973,59 @@ app.post('/:id/incidentes', async (req, res) => {
 });
 
 // 3. Actualizar un incidente existente
-app.put('/incidentes/:incidenteId', async (req, res) => {
-  const { incidenteId } = req.params;
+app.put("/incidentes/:id", async (req, res) => {
+  const { id } = req.params;
   const {
+    numero_incidente,
     estado,
     subestado,
     fecha,
     uma_seleccionada,
     cantidad_uma,
-    monto
+    monto,
+    cobrado,
+    fecha_cobro
   } = req.body;
 
   try {
-    // Verificar si existe y si ya fue cobrado
-    const checkRes = await pgPool.query(
-      'SELECT cobrado FROM expediente_incidentes WHERE id = $1',
-      [incidenteId]
-    );
-
-    if (checkRes.rows.length === 0) {
-      return res.status(404).json({ message: 'Incidente no encontrado.' });
-    }
-
-    if (checkRes.rows[0].cobrado) {
-      return res.status(403).json({ message: 'No se puede modificar un incidente que ya fue cobrado.' });
-    }
-
     const { rows } = await pgPool.query(
-      `UPDATE expediente_incidentes
-       SET
-         estado = $1,
-         subestado = $2,
-         fecha = $3,
-         uma_seleccionada = $4,
-         cantidad_uma = $5,
-         monto = $6,
-         updated_at = NOW()
-       WHERE id = $7
-       RETURNING *`,
+      `
+      UPDATE public.expediente_incidentes
+      SET
+        numero_incidente = COALESCE($1, numero_incidente),
+        estado           = COALESCE($2, estado),
+        subestado        = COALESCE($3, subestado),
+        fecha            = COALESCE($4, fecha),
+        uma_seleccionada = COALESCE($5, uma_seleccionada),
+        cantidad_uma     = COALESCE($6, cantidad_uma),
+        monto            = COALESCE($7, monto),
+        cobrado          = COALESCE($8, cobrado),
+        fecha_cobro      = $9
+      WHERE id = $10
+      RETURNING *;
+      `,
       [
-        estado || null,
-        subestado || null,
-        fecha || null,
+        numero_incidente ?? null,
+        estado ?? null,
+        subestado ?? null,
+        fecha ?? null,
         uma_seleccionada ?? null,
         cantidad_uma ?? null,
-        monto ?? 0,
-        incidenteId
+        monto ?? null,
+        cobrado ?? false,
+        cobrado ? (fecha_cobro ?? null) : null,
+        id
       ]
     );
 
-    res.json(rows[0]);
-  } catch (error) {
-    console.error('Error al actualizar incidente:', error);
-    res.status(500).json({ message: 'Error interno al actualizar el incidente' });
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "Incidente no encontrado" });
+    }
+
+    return res.json(rows[0]);
+  } catch (err) {
+    console.error("Error actualizando incidente:", err);
+    return res.status(500).json({ message: "Error al actualizar incidente" });
   }
 });
 
@@ -8888,6 +9052,26 @@ app.delete('/incidentes/:incidenteId', async (req, res) => {
   } catch (error) {
     console.error('Error al eliminar incidente:', error);
     res.status(500).json({ message: 'Error interno al eliminar el incidente' });
+  }
+});
+
+
+app.put("/expedientes/:id/incidentes/restaurar", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await pgPool.query(
+      `
+      UPDATE public.expediente_incidentes
+      SET cobrado = false,
+          fecha_cobro = NULL
+      WHERE expediente_id = $1;
+      `,
+      [id]
+    );
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error("Error restaurando incidentes:", err);
+    return res.status(500).json({ message: "Error al restaurar incidentes" });
   }
 });
 

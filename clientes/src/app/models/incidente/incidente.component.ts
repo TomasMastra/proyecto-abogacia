@@ -1,4 +1,5 @@
 export interface IncidenteHonorario {
+monto: string|number;
   id: number;
   numero: number;// 1 al 5
   estado: string | null; // 'apelado' | 'pendiente' | 'firme'

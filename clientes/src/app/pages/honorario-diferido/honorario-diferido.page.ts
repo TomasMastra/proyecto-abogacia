@@ -36,6 +36,7 @@ import { PagosService } from 'src/app/services/pagos.service';
 import { UsuarioModel } from 'src/app/models/usuario/usuario.component';
 import { UsuarioService } from 'src/app/services/usuario.service';
 
+import { IncidentesService } from 'src/app/services/incidentes.service';
 import Swal from 'sweetalert2'
 
 import {
@@ -161,7 +162,7 @@ estadosHonorarios: string[] = Array.from(new Set([
     private juzgadoService: JuzgadosService,
     private usuarioService: UsuarioService,
     private pagosService: PagosService,
-
+    private incidentesService: IncidentesService,
     private router: Router
   ) {}
 
@@ -787,7 +788,56 @@ async cobrar(
 }
 
 
+async cobrarIncidente(incidente: any, expediente: ExpedienteModel) {
+  const result = await Swal.fire({
+    title: `¿Seguro que querés cobrar Incidente #${incidente.numero_incidente}?`,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Sí, cobrar',
+    cancelButtonText: 'Cancelar',
+  });
+  if (!result.isConfirmed) return;
 
+  const dateResult = await Swal.fire({
+    title: 'Seleccioná la fecha de cobro',
+    input: 'date',
+    inputLabel: 'Fecha de cobro',
+    inputValue: new Date().toISOString().split('T')[0],
+    showCancelButton: true,
+    confirmButtonText: 'Guardar',
+    cancelButtonText: 'Cancelar'
+  });
+  if (!dateResult.isConfirmed || !dateResult.value) return;
+
+  const fechaSeleccionada = dateResult.value;
+
+  const payload = {
+    ...incidente,
+    cobrado: true,
+    fecha_cobro: fechaSeleccionada
+  };
+
+  this.incidentesService.actualizarIncidente(incidente.id, payload).subscribe({
+    next: () => {
+      incidente.cobrado = true;
+      incidente.fecha_cobro = fechaSeleccionada;
+
+      // Verificamos si ya se cobró TODO el expediente (incluidos todos los incidentes)
+      this.finalizarCobro(expediente, 'incidente', `Incidente #${incidente.numero_incidente}`);
+    },
+    error: (err) => {
+      console.error('Error al cobrar incidente:', err);
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'error',
+        title: 'Error al cobrar el incidente.',
+        showConfirmButton: false,
+        timer: 3000
+      });
+    }
+  });
+}
 
 getCapitalParcial(item: ExpedienteModel) {
   const pagado = Number(item.capitalPagoParcial ?? 0);
@@ -795,66 +845,6 @@ getCapitalParcial(item: ExpedienteModel) {
   const completo = total > 0 ? pagado >= total : !!item.capitalCobrado;
   return { pagado, total, completo };
 }
-/*
-finalizarCobro(expediente: ExpedienteModel, tipo: string, tipoTexto: string) {
-  const montoCapital = expediente.montoLiquidacionCapital ?? 0;
-  const capitalPagado = expediente.capitalPagoParcial ?? 0;
-  expediente.recalcular_caratula = false;
-
-  const capitalListo = expediente.capitalCobrado;
-  const honorarioListo = expediente.honorarioCobrado;
-  const alzadaListo = expediente.honorarioAlzadaCobrado || expediente.montoAcuerdo_alzada == null;
-  const ejecucionListo = expediente.honorarioEjecucionCobrado || expediente.montoHonorariosEjecucion == null;
-  const diferenciaListo = expediente.honorarioDiferenciaCobrado || expediente.montoHonorariosDiferencia == null;
-
-  const todosCobrados = capitalListo && honorarioListo && alzadaListo && ejecucionListo && diferenciaListo;
-  if (todosCobrados) expediente.estado = 'Cobrado';
-
-  this.expedienteService.actualizarExpediente(expediente.id, expediente).subscribe({
-    next: () => {
-      this.cargarPorEstado('sentencia');
-
-      let tituloToast = '';
-      if (todosCobrados) {
-        tituloToast = "Todos los rubros cobrados. Estado actualizado a COBRADO.";
-      } else if (tipo === 'capital' && montoCapital > 0 && capitalPagado < montoCapital && !expediente.capitalCobrado) {
-        tituloToast = `${tipoTexto}: pago parcial registrado.`;
-      } else {
-        tituloToast = `${tipoTexto} cobrado correctamente.`;
-      }
-
-      this.honorariosDiferidos = todosCobrados
-        ? this.honorariosDiferidos.filter(e => e.id !== expediente.id)
-        : this.honorariosDiferidos;
-
-      Swal.fire({
-        toast: true,
-        position: "top-end",
-        icon: "success",
-        title: tituloToast,
-        showConfirmButton: false,
-        timer: 3000
-      });
-    },
-    error: (err) => {
-      console.error('Error al actualizar el expediente:', err);
-      if (tipo === 'capital') {
-        expediente.capitalCobrado = false;
-        expediente.fecha_cobro_capital = null;
-      }
-      Swal.fire({
-        toast: true,
-        position: "top-end",
-        icon: "error",
-        title: "Error al cobrar. Intentalo nuevamente.",
-        showConfirmButton: false,
-        timer: 3000
-      });
-    }
-  });
-}*/
-
-
 
 finalizarCobro(expediente: ExpedienteModel, tipo: string, tipoTexto: string) {
   this.expedienteService.getExpedientePorId(expediente.id).subscribe({
@@ -873,8 +863,10 @@ finalizarCobro(expediente: ExpedienteModel, tipo: string, tipoTexto: string) {
       const alzadaListo = actualizado.honorarioAlzadaCobrado || actualizado.montoAcuerdo_alzada == null;
       const ejecucionListo = actualizado.honorarioEjecucionCobrado || actualizado.montoHonorariosEjecucion == null;
       const diferenciaListo = actualizado.honorarioDiferenciaCobrado || actualizado.montoHonorariosDiferencia == null;
+      const incidentesExp: any[] = Array.isArray((expediente as any).incidentes) ? (expediente as any).incidentes : [];
+      const incidentesListos = incidentesExp.every((inc: any) => inc.cobrado === true);
 
-      const todosCobrados = capitalListo && honorarioListo && alzadaListo && ejecucionListo && diferenciaListo;
+      const todosCobrados = capitalListo && honorarioListo && alzadaListo && ejecucionListo && diferenciaListo && incidentesListos;
       if (todosCobrados) actualizado.estado = 'Cobrado';
 
       this.expedienteService.actualizarExpediente(actualizado.id, actualizado).subscribe({
@@ -958,17 +950,34 @@ finalizarCobro(expediente: ExpedienteModel, tipo: string, tipoTexto: string) {
 }*/
 
 esVisible(item: any): boolean {
+  const incidentes: any[] = Array.isArray(item.incidentes) ? item.incidentes : [];
+
   if (this.estado === 'sentencia') {
-    return (!item.capitalCobrado || !item.honorarioCobrado ||
+    const hayIncidentePendiente = incidentes.some(inc => !inc.cobrado);
+    return (
+      !item.capitalCobrado ||
+      !item.honorarioCobrado ||
       (!item.honorarioAlzadaCobrado && item.estadoHonorariosAlzadaSeleccionado) ||
       (!item.honorarioEjecucionCobrado && item.estadoHonorariosEjecucionSeleccionado) ||
-      (!item.honorarioDiferenciaCobrado && item.estadoHonorariosDiferenciaSeleccionado));
+      (!item.honorarioDiferenciaCobrado && item.estadoHonorariosDiferenciaSeleccionado) ||
+      hayIncidentePendiente
+    );
   } else if (this.estado === 'cobrado') {
     const hayParcial = (Number(item.capitalPagoParcial) || 0) > 0;
     const parcialFlag = item.esPagoParcial == 1 || item.esPagoParcial === true;
-    return (item.capitalCobrado || parcialFlag || hayParcial || item.honorarioCobrado ||
-            item.honorarioAlzadaCobrado || item.honorarioEjecucionCobrado ||
-            item.honorarioDiferenciaCobrado || item.estado == 'Archivo');
+    const hayIncidente = incidentes.length > 0;
+
+    return (
+      item.capitalCobrado ||
+      parcialFlag ||
+      hayParcial ||
+      item.honorarioCobrado ||
+      item.honorarioAlzadaCobrado ||
+      item.honorarioEjecucionCobrado ||
+      item.honorarioDiferenciaCobrado ||
+      hayIncidente ||
+      item.estado == 'Archivo'
+    );
   }
   return true;
 }
@@ -1198,6 +1207,12 @@ aplicarFiltros() {
     const numeroOk = expediente.numero?.toString().includes(texto);
     const anioOk = expediente.anio?.toString().includes(texto);
 
+
+    const incidenteCoincide = Array.isArray(expediente.incidentes)
+      ? expediente.incidentes.some((inc: any) => coincideEstado(inc.subestado, inc.fecha_cobro))
+      : false;
+
+
     const esMediacion = String(expediente.tipo_registro || '').toLowerCase() === 'mediacion';
 
     const cumpleRegistro =
@@ -1362,72 +1377,6 @@ tieneEstadoGiroPorTipo(item: any, tipo: string): boolean {
 
 
 
-/*
-restaurarCobro(item: any) {
-  Swal.fire({
-    icon: 'warning',
-    title: '¿Restaurar cobro?',
-    html: 'Esto dejará todos los cobros en <b>no cobrado</b> y limpiará fechas/montos de cobro (no toca los estados).',
-    showCancelButton: true,
-    confirmButtonText: 'Sí, restaurar',
-    cancelButtonText: 'Cancelar'
-  }).then(res => {
-    if (!res.isConfirmed) return;
-
-    // 🔒 CLAVE: preparar el cuerpo ANTES de enviar (para que el backend reciba los flags en 0)
-    const body = { ...item };
-
-    // Flags (uso 0 porque en tu UI comparás == 1 en algunos lados)
-    body.honorarioCobrado           = 0;
-    body.capitalCobrado             = 0;
-    body.honorarioAlzadaCobrado     = 0;
-    body.honorarioEjecucionCobrado  = 0;
-    body.honorarioDiferenciaCobrado = 0;
-
-    // Fechas de cobro
-    body.fecha_cobro          = null;
-    body.fecha_cobro_capital  = null;
-    body.fechaCobroAlzada     = null;
-    body.fechaCobroEjecucion  = null;
-    body.fechaCobroDiferencia = null;
-
-    // Mantené o no el parcial según tu criterio:
-    // Si querés resetearlo completamente:
-    body.capitalPagoParcial = null;      // o 0 si preferís número
-    // Si querés conservar lo cobrado hasta ahora, comentá la línea de arriba.
-
-    // Anti-recalcular carátula (el server sólo recalcula si esto NO es false)
-    body.recalcular_caratula = false;
-    body.capitalPagoParcial = null;
-    body.esPagoParcial = 0;
-    body.estado = 'Sentencia';
-
-
-    this.expedienteService.actualizarExpediente(item.id, body).subscribe({
-      next: () => {
-        // 🔄 Reflejar en UI exactamente lo que se mandó
-        Object.assign(item, body);
-
-        Swal.fire({
-          toast: true,
-          position: 'top-end',
-          icon: 'success',
-          title: 'Cobro restaurado',
-          timer: 1500,
-          showConfirmButton: false
-        });
-      },
-      error: (e) => {
-        console.error(e);
-        Swal.fire({
-          icon: 'error',
-          title: 'Error al restaurar',
-          text: e?.error?.message || 'Intentalo de nuevo'
-        });
-      }
-    });
-  });
-}*/
 
 restaurarEstado(item: any) {
   Swal.fire({
@@ -1486,7 +1435,6 @@ restaurarCobro(item: any) {
   }).then(res => {
     if (!res.isConfirmed) return;
 
-    // 🔒 CLAVE: preparar el cuerpo ANTES de enviar
     const body = { ...item };
 
     body.honorarioCobrado           = 0;
@@ -1506,27 +1454,47 @@ restaurarCobro(item: any) {
     body.esPagoParcial = 0;
     body.estado = 'Sentencia';
 
-    // primero borra pagos, después actualiza expediente
+    if (Array.isArray(body.incidentes)) {
+      body.incidentes = body.incidentes.map((inc: any) => ({
+        ...inc,
+        cobrado: false,
+        fecha_cobro: null
+      }));
+    }
+
+    // 1. Borra pagos parciales -> 2. Restaura incidentes -> 3. Actualiza expediente
     this.pagosService.eliminarPagosPorExpediente(item.id).subscribe({
       next: () => {
-        this.expedienteService.actualizarExpediente(item.id, body).subscribe({
+        this.incidentesService.restaurarIncidentesPorExpediente(item.id).subscribe({
           next: () => {
-            Object.assign(item, body);
+            this.expedienteService.actualizarExpediente(item.id, body).subscribe({
+              next: () => {
+                Object.assign(item, body);
 
-            Swal.fire({
-              toast: true,
-              position: 'top-end',
-              icon: 'success',
-              title: 'Cobro restaurado',
-              timer: 1500,
-              showConfirmButton: false
+                Swal.fire({
+                  toast: true,
+                  position: 'top-end',
+                  icon: 'success',
+                  title: 'Cobro restaurado',
+                  timer: 1500,
+                  showConfirmButton: false
+                });
+              },
+              error: (e) => {
+                console.error(e);
+                Swal.fire({
+                  icon: 'error',
+                  title: 'Error al restaurar',
+                  text: e?.error?.message || 'Intentalo de nuevo'
+                });
+              }
             });
           },
           error: (e) => {
             console.error(e);
             Swal.fire({
               icon: 'error',
-              title: 'Error al restaurar',
+              title: 'Error al restaurar incidentes',
               text: e?.error?.message || 'Intentalo de nuevo'
             });
           }
@@ -1568,5 +1536,16 @@ getRowspan(item: any): number {
   return total || 1;
 }
 
+tieneIncidentesPendientes(item: any): boolean {
+  return Array.isArray(item.incidentes) && item.incidentes.some((inc: any) => !inc.cobrado);
+}
+
+
+
+// 6. En tieneEstadoGiroPorTipo(), soportar incidente:
+tieneEstadoGiroIncidente(incidente: any): boolean {
+  if (this.estado !== 'sentencia') return false;
+  return !incidente.cobrado && (incidente.subestado ?? '').toLowerCase() === 'giro';
+}
 
 }

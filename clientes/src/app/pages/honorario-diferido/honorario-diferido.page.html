@@ -109,7 +109,7 @@
                 (mouseenter)="item.hover = true"
                 (mouseleave)="item.hover = false">
 
-                <td [attr.rowspan]="5" class="td-num">
+                <td [attr.rowspan]="5 + (item.incidentes?.length || 0)" class="td-num">
                   <div class="num-wrap">
                     <span class="expediente-num">
                       {{ item.tipo_registro?.toLowerCase() === 'mediacion' ? 'Mediación' : (item.numero + '/' + item.anio) }}
@@ -126,7 +126,7 @@
                   </div>
                 </td>
 
-                <td [attr.rowspan]="5" class="td-caratula">{{ item.caratula }}</td>
+                <td [attr.rowspan]="5 + (item.incidentes?.length || 0)" class="td-caratula">{{ item.caratula }}</td>
 
                 <td class="td-tipo">
                   <span class="badge badge--capital" [class.badge--giro]="tieneEstadoGiroPorTipo(item, 'capital')">
@@ -282,7 +282,59 @@
                 <td *ngIf="item.estado == 'Archivo' && estado == 'cobrado' && mostrarDiferencia(item)" [attr.colspan]="5" class="td-pendiente-banner"><span class="pendiente-label">Archivo</span></td>
               </tr>
 
+              <!-- INCIDENTES (1 a 5) -->
+              <ng-container *ngFor="let inc of item.incidentes">
+                <tr [class.row-giro]="tieneEstadoGiroIncidente(inc)"
+                    [class.hover-group]="item.hover"
+                    (mouseenter)="item.hover = true" (mouseleave)="item.hover = false">
+                  
+                  <td class="td-tipo">
+                    <span class="badge badge--incidente" [class.badge--giro]="tieneEstadoGiroIncidente(inc)">
+                      Incidencia #{{ inc.numero_incidente }}
+                    </span>
+                  </td>
+
+                  <!-- Vista SENTENCIA (pendiente) -->
+                  <td *ngIf="!inc.cobrado && estado == 'sentencia'" class="td-estado">{{ inc.subestado || '—' }}</td>
+                  <td *ngIf="!inc.cobrado && estado == 'sentencia'" class="td-fecha">{{ inc.fecha?.split('T')[0] || '—' }}</td>
+                  <td *ngIf="!inc.cobrado && estado == 'sentencia'" class="td-monto">{{ inc.monto | currency:'$' }}</td>
+                  <td *ngIf="!inc.cobrado && estado == 'sentencia'" class="td-pct">{{ inc.monto | currency:'$' }}</td>
+
+                  <!-- Vista COBRADO (ya cobrado) -->
+                  <td *ngIf="inc.cobrado && estado == 'cobrado'" class="td-fecha">{{ inc.fecha_cobro?.split('T')[0] }}</td>
+
+                  <!-- Columna FINAL + Botón Cobrar -->
+                  <td *ngIf="(!inc.cobrado && estado == 'sentencia') || (inc.cobrado && estado == 'cobrado')"
+                      class="td-final" [class.td-giro]="tieneEstadoGiroIncidente(inc)">
+                    <span class="monto-final">
+                      {{ calcularCobroFinalHonorario(inc.monto, item.usuario_id, item.procurador_id) | currency:'$' }}
+                    </span>
+                    <button *ngIf="!inc.cobrado" mat-icon-button color="primary" class="cobrar-btn"
+                            matTooltip="Cobrar incidente" (click)="cobrarIncidente(inc, item)">
+                      <mat-icon>attach_money</mat-icon>
+                    </button>
+                    <mat-icon *ngIf="inc.cobrado" class="cobrado-icon">check_circle</mat-icon>
+                  </td>
+
+                  <!-- Columna COBRADO (vista cobrado) -->
+                  <td *ngIf="estado == 'cobrado' && inc.cobrado" class="td-cobrado">Todo pago</td>
+
+                  <!-- Banners -->
+                  <td *ngIf="inc.cobrado && estado == 'sentencia'" [attr.colspan]="5" class="td-cobrado-banner">
+                    <span class="cobrado-label">✓ Ya está todo cobrado</span>
+                  </td>
+                  <td *ngIf="!inc.cobrado && estado == 'cobrado' && item.estado != 'Archivo'" [attr.colspan]="5" class="td-pendiente-banner">
+                    <span class="pendiente-label">Pendiente a cobrar</span>
+                  </td>
+                  <td *ngIf="item.estado == 'Archivo' && estado == 'cobrado' && !inc.cobrado" [attr.colspan]="5" class="td-pendiente-banner">
+                    <span class="pendiente-label">Archivo</span>
+                  </td>
+                </tr>
+              </ng-container>
+
             </ng-container>
+
+  
           </ng-container>
         </tbody>
       </table>

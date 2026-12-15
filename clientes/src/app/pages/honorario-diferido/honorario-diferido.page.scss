@@ -229,7 +229,8 @@ td {
   &--alzada    { background: #fdf4ff; color: #7e22ce; border: 1px solid #e9d5ff; }
   &--ejecucion { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
   &--diferencia{ background: #fefce8; color: #a16207; border: 1px solid #fef08a; }
-
+  &--incidente { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+  
   &--giro {
     background: #fef2f2;
     color: #b91c1c;
@@ -455,3 +456,4 @@ tbody tr.expediente-start:first-child td {
 
   .tab-btn.active & { background: #eff6ff; border-color: #bfdbfe; color: $c-blue; }
 }
+

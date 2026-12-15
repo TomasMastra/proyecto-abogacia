@@ -211,6 +211,7 @@
             <th class="text-right">Alzada</th>
             <th class="text-right">Ejecución</th>
             <th class="text-right">Diferencia</th>
+            <th class="text-right">Incidentes</th>
             <th class="text-right">Total</th>
           </tr>
         </thead>
@@ -237,6 +238,10 @@
   {{ r.Diferencia == null ? '-' : (r.Diferencia | currency:'$':'symbol':'1.2-2') }}
 </td>
 
+<td class="text-right">
+  {{ r.Incidentes == null ? '-' : (r.Incidentes | currency:'$':'symbol':'1.2-2') }}
+</td>
+
 <td class="text-right monto-cell">
   {{ r.TotalExpediente == null ? '-' : (r.TotalExpediente | currency:'$':'symbol':'1.2-2') }}
 </td>
@@ -249,6 +254,7 @@
             <td class="text-right"><strong>{{ (detalleMesTotal?.Alzada || 0) | currency:'$':'symbol':'1.2-2' }}</strong></td>
             <td class="text-right"><strong>{{ (detalleMesTotal?.Ejecucion || 0) | currency:'$':'symbol':'1.2-2' }}</strong></td>
             <td class="text-right"><strong>{{ (detalleMesTotal?.Diferencia || 0) | currency:'$':'symbol':'1.2-2' }}</strong></td>
+            <td class="text-right"><strong>{{ (detalleMesTotal?.Incidentes || 0) | currency:'$':'symbol':'1.2-2' }}</strong></td>
             <td class="text-right monto-cell">
               <strong>{{ (detalleMesTotal?.TotalExpediente ?? detalleMesTotal?.totalGeneral ?? detalleMesTotal?.total ?? 0) | currency:'$':'symbol':'1.2-2' }}</strong>
             </td>

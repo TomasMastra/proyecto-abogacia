@@ -41,4 +41,8 @@ export class IncidentesService {
   eliminarIncidente(incidenteId: number): Observable<any> {
     return this.http.delete(`${this.apiUrl}/incidentes/${incidenteId}`);
   }
+
+  restaurarIncidentesPorExpediente(expedienteId: number | string): Observable<any> {
+  return this.http.put(`${this.apiUrl}/expedientes/${expedienteId}/incidentes/restaurar`, {});
+}
 }
