@@ -8919,7 +8919,8 @@ app.post('/:id/incidentes', async (req, res) => {
     fecha,
     uma_seleccionada,
     cantidad_uma,
-    monto
+    monto,
+    fojas
   } = req.body;
 
   if (!numero_incidente || numero_incidente < 1 || numero_incidente > 5) {
@@ -8946,9 +8947,10 @@ app.post('/:id/incidentes', async (req, res) => {
         fecha,
         uma_seleccionada,
         cantidad_uma,
-        monto
+        monto,
+        fojas
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *`,
       [
         id,
@@ -8958,7 +8960,8 @@ app.post('/:id/incidentes', async (req, res) => {
         fecha || null,
         uma_seleccionada ?? null,
         cantidad_uma ?? null,
-        monto ?? 0
+        monto ?? 0,
+        fojas ?? null
       ]
     );
 
@@ -8984,7 +8987,8 @@ app.put("/incidentes/:id", async (req, res) => {
     cantidad_uma,
     monto,
     cobrado,
-    fecha_cobro
+    fecha_cobro,
+    fojas
   } = req.body;
 
   try {
@@ -9000,8 +9004,9 @@ app.put("/incidentes/:id", async (req, res) => {
         cantidad_uma     = COALESCE($6, cantidad_uma),
         monto            = COALESCE($7, monto),
         cobrado          = COALESCE($8, cobrado),
-        fecha_cobro      = $9
-      WHERE id = $10
+        fecha_cobro      = $9,
+        fojas = $10
+      WHERE id = $11
       RETURNING *;
       `,
       [
@@ -9014,7 +9019,8 @@ app.put("/incidentes/:id", async (req, res) => {
         monto ?? null,
         cobrado ?? false,
         cobrado ? (fecha_cobro ?? null) : null,
-        id
+        fojas ?? null,
+        id,
       ]
     );
 

@@ -2260,7 +2260,8 @@ cargarIncidentes(expedienteId: number | string) {
           monto: Number(item.monto ?? 0),
           montoCalculado: Number(item.monto ?? 0),
           cobrado: item.cobrado,
-          fechaCobro: item.fecha_cobro
+          fechaCobro: item.fecha_cobro,
+          fojas: item.fojas
         }))
         .sort((a, b) => a.numero - b.numero);
     },
@@ -2325,7 +2326,7 @@ async abrirModalIncidente(incidenteEditar?: IncidenteHonorario) {
   const fecha = esEdicion ? (incidenteEditar.fecha?.split('T')[0] || '') : '';
 
   const umaSeleccionadaNum = umaSeleccionada !== '' ? Number(umaSeleccionada) : null;
-
+  const fojas = esEdicion ? (incidenteEditar.fojas ?? '') : '';
   const optionsUMA = this.uma.map(uma => {
     const valor = Number(uma.valor);
     return `<option value="${valor}" ${umaSeleccionadaNum !== null && valor === umaSeleccionadaNum ? 'selected' : ''}>${valor}</option>`;
@@ -2370,6 +2371,18 @@ async abrirModalIncidente(incidenteEditar?: IncidenteHonorario) {
 
         <label for="inc-montoCalculado">Monto Calculado</label>
         <input id="inc-montoCalculado" class="swal2-input" placeholder="Monto (calculado)" disabled style="width:300px" value="${montoCalculado || ''}">
+
+        <label for="inc-fojas">Fojas</label>
+        <input
+          id="inc-fojas"
+          type="text"
+          inputmode="numeric"
+          maxlength="4"
+          class="swal2-input"
+          placeholder="Ej: 120"
+          style="width:300px"
+          value="${fojas}"
+        >
       </div>
     `,
     showCancelButton: true,
@@ -2381,7 +2394,10 @@ async abrirModalIncidente(incidenteEditar?: IncidenteHonorario) {
       const umaSelect = document.getElementById('inc-uma') as HTMLSelectElement;
       const cantidadInput = document.getElementById('inc-cantidadUMA') as HTMLInputElement;
       const montoInput = document.getElementById('inc-montoCalculado') as HTMLInputElement;
-
+      const fojasInput = document.getElementById('inc-fojas') as HTMLInputElement;
+      fojasInput?.addEventListener('input', () => {
+        fojasInput.value = fojasInput.value.replace(/\D/g, '').slice(0, 4);
+      });
       estadoSelect.addEventListener('change', () => {
         const nuevosSubestados = this.getSubestadosPorEstado('incidente', estadoSelect.value);
         subestadoSelect.innerHTML = nuevosSubestados.map(sub => `<option value="${sub}">${sub}</option>`).join('');
@@ -2409,9 +2425,14 @@ async abrirModalIncidente(incidenteEditar?: IncidenteHonorario) {
       const fechaVal = (document.getElementById('inc-fecha') as HTMLInputElement).value;
       const umaVal = (document.getElementById('inc-uma') as HTMLSelectElement).value;
       const cantVal = (document.getElementById('inc-cantidadUMA') as HTMLInputElement).value;
-
+      const fojasVal = (document.getElementById('inc-fojas') as HTMLInputElement).value.trim();
       if (!estadoVal || !subestadoVal) {
         Swal.showValidationMessage('Completá estado y subestado.');
+        return false;
+      }
+
+      if (fojasVal && !/^\d{1,4}$/.test(fojasVal)) {
+        Swal.showValidationMessage('Fojas debe ser un número de hasta 4 dígitos.');
         return false;
       }
 
@@ -2422,7 +2443,8 @@ async abrirModalIncidente(incidenteEditar?: IncidenteHonorario) {
         fecha: fechaVal || null,
         uma_seleccionada: umaVal ? Number(umaVal) : null,
         cantidad_uma: cantVal !== '' ? Number(cantVal) : null,
-        monto: montoCalculado
+        monto: montoCalculado,
+        fojas: fojasVal
       };
     }
   });

@@ -10,4 +10,5 @@ monto: string|number;
   montoCalculado: number | null;
   cobrado?: boolean;
   fechaCobro?: string | null;
+  fojas: number | null;
 }
